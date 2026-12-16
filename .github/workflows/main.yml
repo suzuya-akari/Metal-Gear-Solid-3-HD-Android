@@ -1,0 +1,54 @@
+
+name: Import MGS3 Build Kit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download Build Kit
+        run: |
+          curl -fL \
+            "https://raw.githubusercontent.com/suzuya-akari/Metal-Gear-Solid-3-HD-Android/main/source/mgs3-build-kit.zip" \
+            -o mgs3-build-kit.zip
+
+      - name: Verify ZIP
+        run: |
+          unzip -t mgs3-build-kit.zip
+
+      - name: Extract Build Kit
+        run: |
+          mkdir extracted
+          unzip -o mgs3-build-kit.zip -d extracted
+
+      - name: Populate Repository
+        run: |
+          cp -a extracted/mgs3-android/. .
+          rm -rf extracted mgs3-build-kit.zip
+
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes detected."
+            exit 0
+          fi
+
+          git commit -m "Import MGS3 Android Build Kit"
+          git push origin main
+          
