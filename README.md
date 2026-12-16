@@ -8,4 +8,4 @@ Captured on Snapdragon 720g
 
 | | |
 | Minimum | Recommended |
-|  <br> Snapdragon 720g|  <br> Snapdragon 695 and higher |
+| Snapdragon 720g | Snapdragon 695 and higher |
