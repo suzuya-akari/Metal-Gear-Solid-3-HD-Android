@@ -54,13 +54,15 @@ jobs:
           git add -A
           git commit -m "Import MGS3 Android Build Kit"
 
+      
       - name: Push to GitHub
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+
           git remote add origin \
             "https://github.com/${GITHUB_REPOSITORY}.git"
 
-          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
             push --force origin main
-            
