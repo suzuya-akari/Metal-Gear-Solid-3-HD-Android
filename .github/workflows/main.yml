@@ -1,4 +1,5 @@
 
+
 name: Import MGS3 Build Kit
 
 on:
@@ -12,10 +13,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check Git environment
+      - name: Check Git version
         run: |
           git --version
-          git config --global --get extensions.objectFormat || true
 
       - name: Download Build Kit
         run: |
@@ -25,7 +25,6 @@ jobs:
 
       - name: Verify ZIP
         run: |
-          file mgs3-build-kit.zip
           unzip -t mgs3-build-kit.zip
 
       - name: Extract Build Kit
@@ -38,9 +37,9 @@ jobs:
           cp -a extracted/mgs3-android/. .
           rm -rf extracted mgs3-build-kit.zip
 
-      - name: Initialize SHA-1 Repository
+      - name: Initialize SHA-256 Repository
         run: |
-          git init --object-format=sha1
+          git init --object-format=sha256
           git checkout -b main
 
           git config user.name "github-actions[bot]"
@@ -48,6 +47,8 @@ jobs:
 
           git add -A
           git commit -m "Import MGS3 Android Build Kit"
+
+          git rev-parse --show-object-format
 
       - name: Push to GitHub
         env:
@@ -57,4 +58,3 @@ jobs:
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
           git push --force origin main
-          
