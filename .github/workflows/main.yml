@@ -1,5 +1,4 @@
 
-
 name: Import MGS3 Build Kit
 
 on:
@@ -7,56 +6,70 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   import-source:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check Git version
-        run: |
-          git --version
-
+      # 1. Download the build kit
       - name: Download Build Kit
         run: |
           curl -fL \
             "https://raw.githubusercontent.com/suzuya-akari/Metal-Gear-Solid-3-HD-Android/main/source/mgs3-build-kit.zip" \
             -o mgs3-build-kit.zip
 
+      # 2. Verify archive
       - name: Verify ZIP
         run: |
           unzip -t mgs3-build-kit.zip
 
+      # 3. Extract archive
       - name: Extract Build Kit
         run: |
           mkdir extracted
           unzip -o mgs3-build-kit.zip -d extracted
 
+      # 4. Import source files
       - name: Populate Repository
         run: |
+          test -d extracted/mgs3-android
           cp -a extracted/mgs3-android/. .
           rm -rf extracted mgs3-build-kit.zip
 
-      - name: Initialize SHA-256 Repository
+      # 5. Initialize SHA-256 Git
+      - name: Initialize Repository
         run: |
           git init --object-format=sha256
           git checkout -b main
 
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
+
           git commit -m "Import MGS3 Android Build Kit"
 
+          echo "Git object format:"
           git rev-parse --show-object-format
 
-            - name: Push to GitHub
+      # 6. Authenticate and push
+      - name: Push to GitHub
         env:
-          GH_TOKEN: ${{ secrets.IMPORT_TOKEN }}
+          IMPORT_TOKEN: ${{ secrets.IMPORT_TOKEN }}
         run: |
-          git remote remove origin 2>/dev/null || true
+          if [ -z "$IMPORT_TOKEN" ]; then
+            echo "ERROR: IMPORT_TOKEN secret is missing."
+            exit 1
+          fi
+
+          AUTH=$(printf 'x-access-token:%s' "$IMPORT_TOKEN" | base64 -w 0)
 
           git remote add origin \
-            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            "https://github.com/${GITHUB_REPOSITORY}.git"
 
-          git push --force origin main
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            push --force origin main
+            
