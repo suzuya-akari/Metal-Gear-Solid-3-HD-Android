@@ -50,10 +50,12 @@ jobs:
 
           git rev-parse --show-object-format
 
-      - name: Push to GitHub
+            - name: Push to GitHub
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.IMPORT_TOKEN }}
         run: |
+          git remote remove origin 2>/dev/null || true
+
           git remote add origin \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
