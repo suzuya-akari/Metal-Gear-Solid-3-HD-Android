@@ -1,4 +1,0 @@
-      - name: Check Git environment
-        run: |
-          git --version
-          git config --global --get extensions.objectFormat || true
