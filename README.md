@@ -10,11 +10,11 @@ Captured on Snapdragon 720g.
 
 | Component | Minimum | Recommended |
 | --- | --- | --- |
-| Processor | Snapdragon 720G | Snapdragon 695 |
+| Processor | Snapdragon 695 | Snapdragon 855 |
 | RAM | At least 4 GB | 6 GB |
 | Free storage | 20 GB (the game uses up to 11 GB) | 22 GB |
 
 ## Credits
 
 - Thanks to Desanta for the [Metal Gear Solid 2 HD Port](https://github.com/luisxl15/METAL-GEAR-SOLID-2-Sons-of-Liberty-for-Android), whose structure I used as a base for working on the MGS3 port.
-- Thanks to u/several_director466 for finding the rendering fix and acknowledging my work.
+- Thanks to u/several_director466 for finding the rendering fix and helping in development progress.
