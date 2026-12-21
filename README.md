@@ -2,7 +2,7 @@
 
 **A port of the NVIDIA Shield release of *Metal Gear Solid 3 HD* for newer ARM64 hardware.**
 
-![Platform](https://img.shields.io/badge/platform-Android-green) ![Arch](https://img.shields.io/badge/arch-ARM64-blue) ![License](https://img.shields.io/badge/license-GPL--3.0-orange) ![Featured on V Alpha](https://img.shields.io/badge/Featured_on-V_Alpha-purple)
+![Platform](https://img.shields.io/badge/platform-Android-green) ![Arch](https://img.shields.io/badge/arch-ARM64-blue) ![License](https://img.shields.io/badge/license-GPL--3.0-orange) ![Featured on V Alpha](https://img.shields.io/badge/Featured_on-V_Alpha-purple)![Progress 100% game playable](https://img.shields.io/badge/Progress-100%25%20Game_playable-success)
 
 [Overview](#overview) · [Requirements](#hardware-requirements) · [FAQ](#faq) · [Bug Reports](#bug-reports) · [Contributing](#contributing) · [Credits](#credits)
 
