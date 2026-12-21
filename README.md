@@ -18,3 +18,8 @@ Captured on Snapdragon 720g.
 
 - Thanks to Desanta for the [Metal Gear Solid 2 HD Port](https://github.com/luisxl15/METAL-GEAR-SOLID-2-Sons-of-Liberty-for-Android), whose structure I used as a base for working on the MGS3 port.
 - Thanks to u/several_director466 for finding the rendering fix and helping in development progress.
+
+## License
+Protected under GNU GPL 3.0 
+
+Not Related to KONAMI Digital Entertainment 
