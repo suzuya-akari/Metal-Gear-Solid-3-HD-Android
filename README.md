@@ -48,6 +48,11 @@ Found a problem? Open an issue and include:
 
 Contributions are welcome. Fork the repository, make your changes on a new branch and open a pull request describing what you changed and which device you tested it on.
 
+## Contributor 
+
+Omar_mohammed for scripting and patching.
+volatlaxolotl for testing.
+
 ## Credits
 
 - **Desanta**, for the [Metal Gear Solid 2 HD Port](https://github.com/luisxl15/METAL-GEAR-SOLID-2-Sons-of-Liberty-for-Android), whose structure served as the base for this port.
