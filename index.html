@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MGS3 Steam to port save converter</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;max-width:32em;margin:auto;padding:16px}label{display:block;margin:16px 0}button{font:inherit;padding:10px 16px}</style>
+<h2>Steam → port save</h2>
+<label>Steam data file (the one starting with _)<br><input type="file" id="d"></label>
+<label>Steam index file (STE…)<br><input type="file" id="i"></label>
+<label>Port slot number (use an empty one)<br><input type="number" id="s" value="2" min="1" max="99"></label>
+<button id="go">Convert</button><p id="out"></p>
+<script>
+const K="3MetalSolidSnakeEaterGear", BASE="ghijklmn01234567opqrstuvEFGHIJKL89abcdefUVWXYZ";
+const PORT=BASE+"_.wxyzABCDMNOPQRST", STEAM=BASE+"+-wxyzABCDMNOPQRST";
+const HD=0x497C, MC=0x4A7C;
+function crc32(d){let c=0xFFFFFFFF;for(const b of d){c^=b;for(let j=0;j<8;j++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;}return (~c)>>>0;}
+function dec(d){d=Uint8Array.from(d);for(let i=d.length-1;i>0;i--)d[i]-=K.charCodeAt(i%K.length)+d[i-1];d[0]-=K.charCodeAt(0);return d;}
+function enc(d){d=Uint8Array.from(d);d[0]+=K.charCodeAt(0);for(let i=1;i<d.length;i++)d[i]+=K.charCodeAt(i%K.length)+d[i-1];return d;}
+function decodeName(n){
+  if(n.length!==29||n[0]!=="_")throw Error("Index file is not a 29-character save name");
+  let bits="";for(let i=0;i<28;i++){const k=STEAM.indexOf(n[i+1]);if(k<0)throw Error("Unexpected character in the Steam index file");
+    bits+=((k-28*(i>>2)-7*(i%4))&63).toString(2).padStart(6,"0");}
+  return Uint8Array.from({length:21},(_,i)=>parseInt(bits.substr(i*8,8),2));}
+function encodeName(m,A){
+  let bits="";for(const b of m)bits+=b.toString(2).padStart(8,"0");
+  let s="_";for(let i=0;i<28;i++)s+=A[(parseInt(bits.substr(i*6,6),2)+28*(i>>2)+7*(i%4))&63];return s;}
+function convert(data,index){
+  if(data.length!==MC)throw Error("Data file should be "+MC+" bytes, got "+data.length);
+  const m=decodeName(index.trim());
+  const plain=dec(data), c=crc32(plain), v=new DataView(m.buffer);
+  if(v.getUint32(8)!==c)throw Error("The index file does not belong to this data file");
+  const cut=plain.slice(0,HD), n=crc32(cut);
+  v.setUint32(8,n);v.setUint32(16,n);m[20]=m.slice(0,20).reduce((a,b)=>a^b,0);
+  return {name:encodeName(m,PORT),data:enc(cut)};}
+
+function zip(files){const parts=[],dir=[];let off=0;const T=new TextEncoder();
+ const rec=(a)=>{const n=a.reduce((s,[,l])=>s+l,0),b=new DataView(new ArrayBuffer(n));let o=0;for(const[v,l]of a){l===2?b.setUint16(o,v,true):b.setUint32(o,v,true);o+=l;}return new Uint8Array(b.buffer);};
+ for(const[name,data]of files){const n=T.encode(name),c=crc32(data);
+  const h=rec([[0x04034b50,4],[20,2],[0,2],[0,2],[0,2],[33,2],[c,4],[data.length,4],[data.length,4],[n.length,2],[0,2]]);
+  dir.push(rec([[0x02014b50,4],[20,2],[20,2],[0,2],[0,2],[0,2],[33,2],[c,4],[data.length,4],[data.length,4],[n.length,2],[0,2],[0,2],[0,2],[0,2],[0,4],[off,4]]),n);
+  parts.push(h,n,data);off+=h.length+n.length+data.length;}
+ const size=dir.reduce((s,x)=>s+x.length,0);
+ return new Blob([...parts,...dir,rec([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])]);}
+go.onclick=async()=>{try{
+ if(!d.files[0]||!i.files[0])throw Error("Pick both files");
+ const r=convert(new Uint8Array(await d.files[0].arrayBuffer()),await i.files[0].text());
+ const slot="BESLES-820421G"+String(+s.value).padStart(6,"0");
+ const a=document.createElement("a");a.href=URL.createObjectURL(zip([[r.name,r.data],[slot,new TextEncoder().encode(r.name)]]));
+ a.download="port-save.zip";a.textContent="Download port-save.zip";out.replaceChildren(a);
+}catch(e){out.textContent=e.message}};
+</script>
