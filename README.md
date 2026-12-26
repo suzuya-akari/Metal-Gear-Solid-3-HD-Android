@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge&logo=gnu" />
 </p>
 
-<img width="1024" height="1024" alt="59b1be1f6d7f547c81bea790119f2887" src="https://github.com/user-attachments/assets/4e5ea3d0-03a8-4383-a013-90dd0094c7c3" />
+<img width="256" height="256" alt="fc5f19f969a292134501155920d61ba6-1" src="https://github.com/user-attachments/assets/37082b32-4bad-4b6f-9529-ef7c97cd24a7" />
 
 <p align="center">
   <b>THE LEGENDARY SAGA. NOW IN YOUR POCKET.</b>
@@ -46,7 +46,7 @@ Experience Naked Snake's legendary journey on a mobile platform.
 <img width="736" height="414" alt="a9d88b97bc84c0214ed60712c9d71161" src="https://github.com/user-attachments/assets/4a813e45-455e-4253-9295-bcd8f20257b9" />
 
 <p align="center">
-  <i>TACTICAL ESPIONAGE ACTION — ON ANDROID.</i>
+  <i>So what its gonna be, Jack? Loyal to me or loyal to your country.</i>
 </p>
 
 ## ⚖️ LICENSE
