@@ -1,0 +1,30 @@
+name: Inspect
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect.yml'
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: recomp/saida
+          key: recomp-v2-${{ hashFiles('recomp/recompilar.py', 'recomp/preparar.py', 'recomp/caminhos.py', 'recomp/gerar*.py', 'recomp/ins.py', 'recomp/ual.py', 'recomp/elf32.py', 'recomp/pontes.py', 'recomp/manifesto.py', 'recomp/nativos.json') }}
+      - name: Run inspect
+        run: |
+          {
+            echo "=== Functions in f_jogo_052.c 0288e-02893 ==="
+            grep -nE "^void F_028(8[ef]|9[012])" recomp/saida/f_jogo_052.c | head -n 40
+            echo "=== External callers of F_0288e/f, F_02890/1/2 ==="
+            grep -rnE "F_028(8[ef]|9[012])[0-9a-f]{3}\(c\)" recomp/saida/f_jogo_*.c | grep -v "f_jogo_052.c" | head -n 40
+            echo "=== F_02893bc4 (0x02893bc8 -> 0x03ad8108) ==="
+            sed -n '6616,6634p' recomp/saida/f_jogo_052.c
+            echo "=== Check F_02892ba0 context ==="
+            grep -n -C 5 "0x02892ba0" recomp/saida/f_jogo_052.c | head -n 20
+          } > inspect.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspect
+          path: inspect.txt
