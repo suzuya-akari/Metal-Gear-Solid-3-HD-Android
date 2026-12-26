@@ -65,3 +65,4 @@ Metal Gear Solid, its characters, trademarks, and associated intellectual proper
 
 ## Contribution
 
+Omar-mohammed (u/several_director466) or (Soldier_without_border) Scripter, Developer
