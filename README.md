@@ -7,6 +7,8 @@
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge&logo=gnu" />
 </p>
 
+<img width="1024" height="1024" alt="59b1be1f6d7f547c81bea790119f2887" src="https://github.com/user-attachments/assets/4e5ea3d0-03a8-4383-a013-90dd0094c7c3" />
+
 <p align="center">
   <b>THE LEGENDARY SAGA. NOW IN YOUR POCKET.</b>
 </p>
