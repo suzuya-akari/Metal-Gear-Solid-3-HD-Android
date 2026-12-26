@@ -31,19 +31,19 @@ Experience Naked Snake's legendary journey on a mobile platform.
 |:---|:---:|
 | Game Playability | ✅ 100% Playable |
 | Platform | 📱 Android |
-| V Alpha Feature | ✅ Featured |
-| Droidports Feature | ✅ Featured |
+| V-Alpha | ✅ On it |
+| Droidports | ✅ On it |
 
-## 📰 FEATURED ON
-
-This project has been featured on:
-
-- 🟢 **V Alpha**
-- 🌐 **[Droidports — Metal Gear Solid 3 HD](https://droidports.com/games/metal-gear-solid-3-hd/)**
+<a href="https://droidports.com/games/metal-gear-solid-3-hd/">
+  <img src="https://img.shields.io/badge/Featured%20on-Droidports-00AEEF?style=for-the-badge&logo=googlechrome&logoColor=white" />
+</a>
+<a href="https://discord.gg/VXtWdnSXtz">
+  <img src="https://img.shields.io/badge/Join%20our-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" />
+</a>
 
 ## 📸 SCREENSHOTS
 
-<!-- Add your screenshots here -->
+<img width="736" height="414" alt="a9d88b97bc84c0214ed60712c9d71161" src="https://github.com/user-attachments/assets/4a813e45-455e-4253-9295-bcd8f20257b9" />
 
 <p align="center">
   <i>TACTICAL ESPIONAGE ACTION — ON ANDROID.</i>
@@ -63,10 +63,5 @@ This is an independent, community-driven project.
 
 Metal Gear Solid, its characters, trademarks, and associated intellectual property belong to their respective owners.
 
----
+## Contribution
 
-<p align="center">
-  <b>TACTICAL ESPIONAGE ACTION NEVER ENDS.</b>
-  <br>
-  <sub>Made for Android. Inspired by a legend.</sub>
-</p>
