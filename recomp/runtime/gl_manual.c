@@ -1,3 +1,4 @@
+#include <pthread.h>
 /* GL/EGL com semantica especial: deslocamento x ponteiro, vetores de
  * ponteiros, retorno de ponteiro (strings e buffers mapeados), GLsync e os
  * objetos EGL/ANativeWindow (ponteiros de 64 bits -> handles de 32). */
@@ -564,6 +565,14 @@ void I_eglCreateContext(CPU *c) { RT_PRIMEIRA("eglCreateContext");
 }
 void I_eglDestroyContext(CPU *c) { RT_PRIMEIRA("eglDestroyContext"); EGLBoolean r = eglDestroyContext(egl_obj(c->r[0]), egl_obj(c->r[1])); egl_esquece(c->r[1]); ret32(c, r); }
 /* geracao de quadros (lsfg_gl.c / lsfg_vk.cpp): com ela ligada o Vulkan fica com a janela */
+static EGLDisplay g_ult_dpy;
+static EGLConfig g_ult_cfg;
+static EGLContext g_ult_ctx;
+static int g_ult_fmt = 2;
+static int g_superficie_criada;
+static ANativeWindow *g_nova_janela;
+int fg_eh_superficie(EGLSurface s);
+void fg_janela(ANativeWindow *jan);
 EGLSurface fg_cria_superficie(EGLDisplay d, EGLConfig cfg, ANativeWindow *jan);
 int fg_destroi_superficie(EGLSurface s);
 int fg_tamanho(EGLSurface s, EGLint atr, EGLint *v);
@@ -571,8 +580,10 @@ int fg_troca(EGLDisplay d, EGLSurface s);
 void I_eglCreateWindowSurface(CPU *c) { RT_PRIMEIRA("eglCreateWindowSurface");
     EGLSurface fg = fg_cria_superficie(egl_obj(c->r[0]), egl_obj(c->r[1]), (ANativeWindow *)egl_obj(c->r[2]));
     if (fg != EGL_NO_SURFACE) { ret32(c, egl_handle(fg)); return; }
-    EGLSurface s = eglCreateWindowSurface(egl_obj(c->r[0]), egl_obj(c->r[1]), (EGLNativeWindowType)egl_obj(c->r[2]), G2H(c->r[3]));
+    EGLDisplay d = egl_obj(c->r[0]); EGLConfig cfg = egl_obj(c->r[1]);
+    EGLSurface s = eglCreateWindowSurface(d, cfg, (EGLNativeWindowType)egl_obj(c->r[2]), G2H(c->r[3]));
     if (!s) rt_log("eglCreateWindowSurface falhou: %x", eglGetError());
+    else { g_ult_dpy = d; g_ult_cfg = cfg; g_superficie_criada = 1; }
     ret32(c, egl_handle(s));
 }
 void I_eglDestroySurface(CPU *c) { RT_PRIMEIRA("eglDestroySurface");
@@ -604,7 +615,7 @@ static void gl_liga_depuracao(void) {
 }
 void I_eglMakeCurrent(CPU *c) { RT_PRIMEIRA("eglMakeCurrent");
     EGLBoolean r = eglMakeCurrent(egl_obj(c->r[0]), egl_obj(c->r[1]), egl_obj(c->r[2]), egl_obj(c->r[3]));
-    if (r && c->r[3]) gl_liga_depuracao();
+    if (r && c->r[3]) { g_ult_ctx = egl_obj(c->r[3]); gl_liga_depuracao(); }
 #ifdef MGS3_DEPURA
     static int n; if (__atomic_fetch_add(&n, 1, __ATOMIC_RELAXED) < 40)
         rt_log("eglMakeCurrent(tid %d, dpy %x, draw %x, read %x, ctx %x) -> %d (erro %x)", gettid(), c->r[0], c->r[1], c->r[2], c->r[3], r, r ? 0 : eglGetError());
@@ -626,7 +637,46 @@ void I_eglQuerySurface(CPU *c) { RT_PRIMEIRA("eglQuerySurface"); EGLint v = 0; E
 volatile unsigned long long g_swap_ult_ns, g_swap_acum_ns;   /* tempo dentro do eglSwapBuffers real (espera da GPU/apresentacao) */
 void rt_quadro(void);   /* contador de quadros / ritmo (android.c) */
 int pq_troca(void);     /* ritmo da logica e pulo de quadros (pulo.c) */
+static pthread_mutex_t g_bg_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_bg_cv = PTHREAD_COND_INITIALIZER;
+static int g_dormindo;
+void gl_set_dormir(int d) {
+    pthread_mutex_lock(&g_bg_mu);
+    __atomic_store_n(&g_dormindo, d ? 1 : 0, __ATOMIC_RELEASE);
+    pthread_cond_broadcast(&g_bg_cv);
+    pthread_mutex_unlock(&g_bg_mu);
+}
 void I_eglSwapBuffers(CPU *c) { RT_PRIMEIRA("eglSwapBuffers");
+    if (__atomic_load_n(&g_dormindo, __ATOMIC_ACQUIRE)) {
+        pthread_mutex_lock(&g_bg_mu);
+        while (g_dormindo) pthread_cond_wait(&g_bg_cv, &g_bg_mu);
+        pthread_mutex_unlock(&g_bg_mu);
+    }
+    if (__atomic_load_n(&g_nova_janela, __ATOMIC_ACQUIRE) && g_ult_dpy && g_ult_cfg && g_ult_ctx) {
+        ANativeWindow *nw = __atomic_exchange_n(&g_nova_janela, NULL, __ATOMIC_SEQ_CST);
+        if (nw) {
+            EGLDisplay d = egl_obj(c->r[0]);
+            EGLSurface antiga = egl_obj(c->r[1]);
+            if (fg_eh_superficie(antiga)) {
+                fg_janela(nw);
+                rt_log("egl(LSFG): nova janela entregue %p", (void *)nw);
+            } else {
+                eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                if (antiga) eglDestroySurface(d, antiga);
+                ANativeWindow_setBuffersGeometry(nw, 0, 0, g_ult_fmt ? g_ult_fmt : 2);
+                EGLSurface nova = eglCreateWindowSurface(d, g_ult_cfg, (EGLNativeWindowType)nw, NULL);
+                if (nova != EGL_NO_SURFACE) {
+                    uint32_t k = (c->r[1] - 0x300000u) / 4;
+                    if (k && k < MAX_OBJ) objs[k] = nova;
+                    eglMakeCurrent(d, nova, nova, g_ult_ctx);
+                    rt_log("egl: surface recriada para nova janela %p -> %p", (void *)nw, (void *)nova);
+                } else {
+                    rt_log("egl: falha recriando surface: %x", eglGetError());
+                }
+            }
+            ANativeWindow_release(nw);
+        }
+    }
     int mostra = pq_troca(); rt_quadro();
     if (!mostra) { ret32(c, EGL_TRUE); return; }   /* quadro pulado: nada novo para a tela */
     if (fg_troca(egl_obj(c->r[0]), egl_obj(c->r[1]))) { ret32(c, EGL_TRUE); return; }
@@ -670,6 +720,11 @@ uint32_t egl_ponte_por_nome(const char *nome) {
 void I_ANativeWindow_fromSurface(CPU *c) { RT_PRIMEIRA("ANativeWindow_fromSurface");
     ANativeWindow *w = ANativeWindow_fromSurface(jh_env(), jh_obj(c->r[1]));
     rt_log("ANativeWindow_fromSurface -> %p", (void *)w);
+    if (g_superficie_criada && w) {
+        ANativeWindow_acquire(w);
+        ANativeWindow *ant = __atomic_exchange_n(&g_nova_janela, w, __ATOMIC_SEQ_CST);
+        if (ant) ANativeWindow_release(ant);
+    }
     ret32(c, egl_handle(w));
 }
 void I_ANativeWindow_acquire(CPU *c) { RT_PRIMEIRA("ANativeWindow_acquire"); ANativeWindow_acquire(egl_obj(c->r[0])); }
@@ -679,7 +734,7 @@ void I_ANativeWindow_acquire(CPU *c) { RT_PRIMEIRA("ANativeWindow_acquire"); ANa
  * com faixas pretas (gl_auto.c, G_glBlitFramebuffer). */
 void I_ANativeWindow_setBuffersGeometry(CPU *c) { RT_PRIMEIRA("ANativeWindow_setBuffersGeometry");
     rt_log("ANativeWindow_setBuffersGeometry(%d x %d, fmt %d): janela fica no tamanho nativo (lr %08x)", (int32_t)c->r[1], (int32_t)c->r[2], (int32_t)c->r[3], c->r[14]);
-    g_jan_w = (int32_t)c->r[1]; g_jan_h = (int32_t)c->r[2];
+    g_jan_w = (int32_t)c->r[1]; g_jan_h = (int32_t)c->r[2]; g_ult_fmt = (int32_t)c->r[3];
     { const char *aj_valor(const char*, char*, size_t); char rb[32]; int rw=0, rh=0; if (aj_valor("resolucao", rb, sizeof rb) && sscanf(rb, "%dx%d", &rw, &rh)==2 && rw>=320 && rh>=180) { rt_log("ajustes: resolucao GPU = %dx%d (janela logica = %dx%d)", rw, rh, g_jan_w, g_jan_h); } }
     ret32(c, (uint32_t)ANativeWindow_setBuffersGeometry(egl_obj(c->r[0]), 0, 0, (int32_t)c->r[3]));
 }

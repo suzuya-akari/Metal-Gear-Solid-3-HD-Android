@@ -232,4 +232,16 @@ JNIEXPORT jint JNICALL Java_com_nvidia_forge_MedidorFps_estadoJogo(JNIEnv *e, jc
     return 0;  /* Free play */
 }
 
+void sles_mute(int mute);
+JNIEXPORT void JNICALL Java_com_nvidia_forge_MedidorFps_slesMute(JNIEnv *e, jclass k, jboolean m) {
+    (void)e; (void)k;
+    sles_mute(m ? 1 : 0);
+}
+
+void gl_set_dormir(int dormir);
+JNIEXPORT void JNICALL Java_com_nvidia_forge_MedidorFps_setDormir(JNIEnv *e, jclass k, jboolean d) {
+    (void)e; (void)k;
+    gl_set_dormir(d ? 1 : 0);
+}
+
 #endif

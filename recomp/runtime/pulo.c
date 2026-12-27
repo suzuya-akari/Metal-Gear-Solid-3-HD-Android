@@ -104,6 +104,8 @@ int pq_ligado(void) { return g_ligado > 0; }
  * tela; 0 = foi pulado (nada novo desenhado). Dorme para cadenciar a logica e decide o seguinte. */
 int pq_troca(void) {
     void aj_ritmo(void);
+    void mgs3_cheats_quadro(void);
+    mgs3_cheats_quadro();    /* aqui: roda com e sem pulo de quadros */
     if (g_ligado < 0) {
         g_ligado = aj_int("pulo", 1) && aj_int("fps", 60) != 20 && aj_int("fps", 60) != 40 && aj_int("fps", 60) != 120;
         rt_log("pulo de quadros: %s (logica a 60 por segundo, tela no limite de quadros)", g_ligado ? "ligado" : "desligado");

@@ -45,6 +45,27 @@ def config_novo(txt):
     return txt
 
 
+def patch_classes_dex(dados):
+    """Impede MainActivity.onPause() de chamar finish() ou rearmar mExitOnPause."""
+    import hashlib, struct, zlib
+    b = bytearray(dados)
+    base = 0x1f5f44 + 16  # MainActivity.onPause() insns
+    alvos = [
+        (base + 0x16, bytes.fromhex('6e10447f0300'), bytes(6)),
+        (base + 0x58, bytes.fromhex('6e10447f0300'), bytes(6)),
+        (base + 0x60, bytes.fromhex('1212'), bytes.fromhex('1202')),
+    ]
+    if any(bytes(b[off:off+len(ant)]) != ant for off, ant, _ in alvos):
+        print('  classes.dex: assinatura de onPause diferente; sem patch')
+        return dados
+    for off, _, novo in alvos:
+        b[off:off+len(novo)] = novo
+    b[12:32] = hashlib.sha1(b[32:]).digest()
+    b[8:12] = struct.pack('<I', zlib.adler32(b[12:]) & 0xffffffff)
+    print('  classes.dex: MainActivity.onPause() patched (sem finish, mExitOnPause=false)')
+    return bytes(b)
+
+
 def main():
     faltam = [f for f in ('libMGS3HD.so', 'libjava_util.so', 'libmgs3img_gnustl.so', 'libmgs3img_jogo.so')
               if not os.path.exists(os.path.join(LIBS, f))]
@@ -58,6 +79,8 @@ def main():
             dados = zi.read(n)
             if n == 'assets/config':
                 dados = config_novo(dados.decode('latin-1')).encode('latin-1')
+            if n == 'classes.dex':
+                dados = patch_classes_dex(dados)
             if n == 'AndroidManifest.xml':
                 # O LAUNCHER estava no ForgeDownloaderActivity (downloader Lightspeed,
                 # servidor morto da NVIDIA). O nome dele (40 letras) vira o da nossa

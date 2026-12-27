@@ -84,6 +84,42 @@ FILE *aj_abre_config(const char *caminho, const char *modo) {
     const char *tmp = "/storage/emulated/0/Android/data/jp.konami.mgs3hd.shield/files/mgs3_config_tmp"; FILE *tf = fopen(tmp, "wb"); if (tf) { fwrite(novo, 1, k, tf); fclose(tf); free(novo); return fopen(tmp, "rb"); } return fmemopen(novo, k, "rb");   /* 'novo' fica vivo enquanto o arquivo existir (vaza pouco, uma vez) */
 }
 
+/* ---- cheats (desligados por padrao): cheat_health, cheat_stamina,
+ * cheat_battery, cheat_ammo (=1) ------
+ * Ponteiro global 0x02f1f408 -> estado da partida (o mesmo que o HUD le):
+ * +0x684 vida, +0x686 vida maxima, +0xA4A stamina (cheia = 30000),
+ * +0xA4E bateria, +0xA50 bateria maxima. */
+int mgs3_inf_ammo(void) {   /* usado por patch_ammo.py */
+    static int v = -1;
+    if (v < 0) v = aj_int("cheat_ammo", 0) == 1;
+    return v;
+}
+void mgs3_cheats_quadro(void) {
+    static int vida = -1, stam = 0, bat = 0;
+    if (vida < 0) {
+        vida = aj_int("cheat_health", 0) == 1;
+        stam = aj_int("cheat_stamina", 0) == 1;
+        bat  = aj_int("cheat_battery", 0) == 1;
+        if (vida || stam || bat) rt_log("cheats: health=%d stamina=%d battery=%d", vida, stam, bat);
+    }
+    if (!(vida || stam || bat) || !g_mem) return;
+    uint32_t p; memcpy(&p, g_mem + 0x02f1f408u, 4);
+    if (!p || (p & 1)) return;
+    int16_t v, max, s;
+    memcpy(&v, g_mem + p + 0x684, 2); memcpy(&max, g_mem + p + 0x686, 2);
+    if (v <= 0 || max <= 0 || v > max) return;     /* titulo, morte ou dados estranhos */
+    if (vida && v < max) memcpy(g_mem + p + 0x684, &max, 2);
+    if (bat) {
+        int16_t b, bm;
+        memcpy(&b, g_mem + p + 0xA4E, 2); memcpy(&bm, g_mem + p + 0xA50, 2);
+        if (bm > 0 && b >= 0 && b < bm) memcpy(g_mem + p + 0xA4E, &bm, 2);
+    }
+    if (stam) {
+        memcpy(&s, g_mem + p + 0xA4A, 2);
+        if (s >= 0 && s < 30000) { s = 30000; memcpy(g_mem + p + 0xA4A, &s, 2); }
+    }
+}
+
 /* ---- limite de quadros (chamado a cada eglSwapBuffers) --------------------- */
 static int passos(void);
 static int em_cutscene(void);
@@ -169,20 +205,45 @@ static float uw_cull_k(void) {
     rt_log("ultrawide cull: %dx%d k=%.4f", sw, sh, k);
     return k;
 }
+/* ---- FOV: fov=100 original, 120 = 20% mais aberto (70..150). Cutscenes ficam originais. */
+static float fov_k(void) {
+    static float k;
+    if (k <= 0) {
+        int v = aj_int("fov", 100);
+        v = v < 70 ? 70 : v > 150 ? 150 : v;
+        k = 100.0f / (float)v;
+        if (v != 100) rt_log("fov: %d%%", v);
+    }
+    return g_mem && g_mem[0x0306d8b4u] == 1 ? 1.0f : k;
+}
+uint32_t mgs3_fov(uint32_t bits) {
+    float k = fov_k(), v;
+    if (k == 1.0f) return bits;
+    memcpy(&v, &bits, 4); v *= k; memcpy(&bits, &v, 4);
+    return bits;
+}
+/* mira do NVG e indicador de angulo (NVG/termico), como o MGSHDFix; hud_fix=0 desliga */
+int mgs3_hud_fix(void) {
+    static int v = -1;
+    if (v < 0) v = aj_int("hud_fix", 1) != 0;
+    return v;
+}
 void mgs3_uw_cull(CPU *c, void (*teste)(CPU *)) {
-    float k = uw_cull_k();
+    float ky = fov_k() < 1.0f ? fov_k() : 1.0f;   /* so alarga; zoom nao precisa */
+    float kx = uw_cull_k() * ky;
     uint32_t dados = 0;
-    if (k < 1.0f) memcpy(&dados, &g_mem[0x02ed4abcu], 4);   /* ponteiro para os dados do teste */
+    if (kx < 1.0f) memcpy(&dados, &g_mem[0x02ed4abcu], 4);   /* ponteiro para os dados do teste */
     if (!dados) { teste(c); return; }
-    float antes[4];
-    for (int i = 0; i < 4; i++) {
-        uint8_t *p = &g_mem[dados + 0x60u + 16u * i];
+    float antes[8];
+    for (int i = 0; i < 8; i++) {                  /* 0..3 linha x da matriz, 4..7 linha y */
+        uint8_t *p = &g_mem[dados + 0x60u + 16u * (i & 3) + (i > 3 ? 4u : 0u)];
         memcpy(&antes[i], p, 4);
-        float v = antes[i] * k;
+        float v = antes[i] * (i > 3 ? ky : kx);
         memcpy(p, &v, 4);
     }
     teste(c);
-    for (int i = 0; i < 4; i++) memcpy(&g_mem[dados + 0x60u + 16u * i], &antes[i], 4);
+    for (int i = 0; i < 8; i++)
+        memcpy(&g_mem[dados + 0x60u + 16u * (i & 3) + (i > 3 ? 4u : 0u)], &antes[i], 4);
 }
 
 /* ---- logica a 20, 30 ou 40 passos por segundo ------------------------------
@@ -381,5 +442,26 @@ uint32_t mgs3_target_fps_bits(uint32_t orig) {
     float f = (float)passos();
     uint32_t bits;
     memcpy(&bits, &f, 4);
+    return bits;
+}
+
+/* MGSHDFix (mgs3_fix_camera_offset): o calculo de viewport da HD Collection poe a imagem alta
+ * demais e corta a parte de baixo das cutscenes. Ajusta o deslocamento Y somente nelas.
+ * cutscene_y = milesimos subtraidos (133 = valor do MGSHDFix; 0 desliga). */
+/* >0 enquanto a superficie da agua monta a propria projecao: la o deslocamento Y e ZERO, inclusive
+ * o do proprio jogo (MGSHDFix, water_reflections.cpp). Sem isso o reflexo quebra nas cutscenes em
+ * tela cheia; nas com faixas o deslocamento ja e zero. */
+__thread int mgs3_sem_cut_y;
+uint32_t mgs3_cutscene_y(uint32_t bits) {
+    if (mgs3_sem_cut_y > 0) return 0; /* 0.0f */
+    static int v = -1;
+    if (v < 0) v = aj_int("cutscene_y", 133);
+    if (!v || !g_mem || g_mem[0x0306d8b4u] != 1) return bits;
+    float y;
+    memcpy(&y, &bits, 4);
+    y -= v == 133 ? 0.132548f : v / 1000.0f;
+    memcpy(&bits, &y, 4);
+    static int avisou;
+    if (!avisou) { avisou = 1; rt_log("cutscene_y: enquadramento de cutscene ajustado (%d)", v); }
     return bits;
 }

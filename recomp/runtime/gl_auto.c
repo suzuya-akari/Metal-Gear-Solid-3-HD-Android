@@ -950,14 +950,40 @@ void G_glCopyPathNV(CPU *c) { RT_PRIMEIRA("glCopyPathNV");
 extern void mgs3_track_tex1280(GLuint t);
 static int mgs3_copia_escalada(GLint x, GLint y, GLsizei w, GLsizei h, int *tw, int *th, const char *quem) {
     int aj_int(const char *, int);
-    static int ligado = -1, logs;
+    static int ligado = -1;
     if (ligado < 0) ligado = aj_int("copy_scale", 1);
     mgs3_res_target(tw, th);
     GLint rfb = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
     int origem = (*tw != 1280 || *th != 720) && rfb && mgs3_in1280(x, y, x + w, y + h)
                  && mgs3_fbo_target_scaled(GL_READ_FRAMEBUFFER, *tw, *th);
-    if (logs < 40) { logs++; rt_log("%s: %d,%d %dx%d fbo %d alvo %dx%d origem_escalada=%d", quem, x, y, w, h, rfb, *tw, *th, origem); }
+    {   /* uma linha por tipo de copia diferente: a agua so copia depois de carregar a fase */
+        static unsigned vistas[80]; static int nv;
+        unsigned k = (unsigned)x * 2654435761u ^ (unsigned)y * 40503u ^ (unsigned)w * 65599u ^ (unsigned)h * 31u
+                     ^ (unsigned)origem << 30 ^ (unsigned)quem[13];
+        int i = 0; while (i < nv && vistas[i] != k) i++;
+        if (i == nv && nv < 80) { vistas[nv++] = k; rt_log("%s: %d,%d %dx%d fbo %d alvo %dx%d origem_escalada=%d", quem, x, y, w, h, rfb, *tw, *th, origem); }
+    }
     return ligado && origem;
+}
+/* Origem ampliada/reduzida e destino no tamanho original: glCopyTexSubImage2D nao redimensiona, e
+ * abaixo de 720p lia fora do FBO (agua preta). Copia com blit escalado; 0 = o destino nao aceita. */
+static int mgs3_blit_para_tex(GLuint tex, GLint dx, GLint dy, GLint dw, GLint dh,
+                              GLint sx, GLint sy, GLint sw, GLint sh) {
+    GLint antes = 0; GLuint fbo = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &antes);
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    int ok = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (ok) {
+        GLboolean tesoura = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glBlitFramebuffer(sx, sy, sx + sw, sy + sh, dx, dy, dx + dw, dy + dh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        if (tesoura) glEnable(GL_SCISSOR_TEST);
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)antes);
+    glDeleteFramebuffers(1, &fbo);
+    return ok;
 }
 void G_glCopyTexImage2D(CPU *c) { RT_PRIMEIRA("glCopyTexImage2D");
     static void (*p)(GLenum, GLint, GLenum, GLint, GLint, GLsizei, GLsizei, GLint); if (!p) p = gl_proc("glCopyTexImage2D");
@@ -992,10 +1018,23 @@ void G_glCopyTexSubImage2D(CPU *c) { RT_PRIMEIRA("glCopyTexSubImage2D");
     { int _tw, _th; extern int mgs3_is_tex1280(GLuint t);
       if (mgs3_copia_escalada(a4, a5, a6, a7, &_tw, &_th, "glCopyTexSubImage2D") && a0 == GL_TEXTURE_2D && a1 == 0) {
           GLint _bt = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &_bt);
-          /* so quando o destino tambem foi ampliado; senao a copia nao caberia nele */
-          if (_bt && mgs3_is_tex1280((GLuint)_bt)) {
-              a2 = a2 * _tw / 1280; a3 = a3 * _th / 720; a4 = a4 * _tw / 1280; a5 = a5 * _th / 720;
-              a6 = a6 * _tw / 1280; a7 = a7 * _th / 720;
+          if (_bt) {
+              int sx = a4 * _tw / 1280, sy = a5 * _th / 720, sw = a6 * _tw / 1280, sh = a7 * _th / 720;
+              GLint dw = 0, dh = 0;
+              glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &dw);
+              glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &dh);
+              /* destino ja no tamanho escalado: tela cheia ampliada, ou criado por uma copia parcial */
+              int escalado = mgs3_is_tex1280((GLuint)_bt) || (!a2 && !a3 && dw == sw && dh == sh);
+              if (!escalado && a2 + a6 <= dw && a3 + a7 <= dh
+                  && mgs3_blit_para_tex((GLuint)_bt, a2, a3, a6, a7, sx, sy, sw, sh)) {
+                  static int avisou;
+                  if (!avisou) { avisou = 1; rt_log("copia escalada por blit: %dx%d -> %dx%d (textura %dx%d)", sw, sh, a6, a7, dw, dh); }
+                  return;
+              }
+              int ex = a2 * _tw / 1280, ey = a3 * _th / 720;
+              if (escalado || (ex + sw <= dw && ey + sh <= dh)) {
+                  a2 = ex; a3 = ey; a4 = sx; a5 = sy; a6 = sw; a7 = sh;
+              }
           }
       } }
     p(a0, a1, a2, a3, a4, a5, a6, a7);

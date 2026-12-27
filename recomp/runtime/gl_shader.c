@@ -166,7 +166,7 @@ static char *ultrawide_vs(char *src) {
     /* 3D (w != 1): estreita tudo. HUD/menus (w == 1): estreita so os vertices dentro da tela; os quads de
      * tela cheia (pos-processamento, fades, videos) tem os cantos em |x| = 1 ou um pouco para dentro (0,99375) e ficam como estao. */
     char inj[512];
-    snprintf(inj, sizeof inj, " if (gl_Position.w > 0.1 && abs(gl_Position.w - 1.0) > 0.0001) gl_Position.x *= %.5f;"
+    snprintf(inj, sizeof inj, " if (abs(gl_Position.w - 1.0) > 0.0001) gl_Position.x *= %.5f;"
              " else if (abs(gl_Position.w - 1.0) <= 0.0001 && abs(gl_Position.x) < 0.98) gl_Position.x *= %.5f;"
              /* quads de filtro um pouco para dentro da borda: encosta na borda (sem faixa verde). */
              " else if (abs(gl_Position.w - 1.0) <= 0.0001 && abs(gl_Position.x) < 1.0) gl_Position.x = sign(gl_Position.x);", k, t43 ? 1.0f : k);

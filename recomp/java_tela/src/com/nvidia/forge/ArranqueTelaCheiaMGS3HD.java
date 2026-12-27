@@ -135,12 +135,45 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
         return null;
     }
 
-    private static int dpadKeyBits = 0, dpadHatBits = 0;
+    private static final int[] dpadKey = new int[4], dpadHat = new int[4];   /* por slot da Forge */
+
+    /** Slot em que a Forge poe este controle (o mesmo dos botoes dele); 0 se nao der para saber. */
+    private static int slotDe(android.view.InputEvent ev) {
+        try {
+            java.lang.reflect.Method m = Class.forName("com.nvidia.forge.InputSystem")
+                    .getDeclaredMethod("getDeviceNumber", android.view.InputEvent.class);
+            m.setAccessible(true);
+            int slot = (Integer) m.invoke(null, ev);
+            return slot > 0 && slot < 4 ? slot : 0;
+        } catch (Throwable t) {
+            android.util.Log.w("MGS3-Controle", "slot do controle indisponivel: " + t);
+            return 0;
+        }
+    }
+
+    /** Slot 0: soma no lado nativo (como antes). Outros: grava no estado da propria Forge. */
+    private static void enviaDpad(int slot) {
+        int bits = dpadKey[slot] | dpadHat[slot];
+        if (slot == 0) { ControleMGS3.dpadFisico(bits); return; }
+        try {
+            java.lang.reflect.Field f = Class.forName("com.nvidia.forge.InputSystem")
+                    .getDeclaredField("mGameControllerState");
+            f.setAccessible(true);
+            Object estado = java.lang.reflect.Array.get(f.get(null), slot);
+            java.lang.reflect.Field b = estado.getClass().getField("mButtons");
+            b.setInt(estado, (b.getInt(estado) & ~0x000F) | bits);
+            java.lang.reflect.Method r = estado.getClass().getMethod("refresh", int.class);
+            r.invoke(estado, slot);
+        } catch (Throwable t) {
+            android.util.Log.w("MGS3-Controle", "D-pad no slot " + slot + ": " + t);
+        }
+    }
     private static void instalaDpad(final Activity a) {
         final android.view.Window w = a.getWindow();
         if (w == null) return;
         final android.view.Window.Callback orig = w.getCallback();
-        if (orig == null || java.lang.reflect.Proxy.isProxyClass(orig.getClass())) return;
+        if (orig == null) { LogArquivo.anexa("instalaDpad: callback null"); return; }
+        if (java.lang.reflect.Proxy.isProxyClass(orig.getClass())) return;
         android.view.Window.Callback proxy = (android.view.Window.Callback) java.lang.reflect.Proxy.newProxyInstance(
             android.view.Window.Callback.class.getClassLoader(),
             new Class<?>[] { android.view.Window.Callback.class },
@@ -151,13 +184,19 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
                         android.view.KeyEvent ev = (android.view.KeyEvent) args[0];
                         int kc = ev.getKeyCode();
                         if (kc == 24 || kc == 25 || kc == 164) {
-                            if (ev.getAction() == 0) {
-                                android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
-                                if (am != null) {
-                                    int dir = (kc == 24) ? android.media.AudioManager.ADJUST_RAISE
-                                            : (kc == 25) ? android.media.AudioManager.ADJUST_LOWER
-                                            : android.media.AudioManager.ADJUST_TOGGLE_MUTE;
-                                    am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, android.media.AudioManager.FLAG_SHOW_UI);
+                            if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                                try {
+                                    android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
+                                    if (am != null) {
+                                        int dir = (kc == 24) ? android.media.AudioManager.ADJUST_RAISE
+                                                : (kc == 25) ? android.media.AudioManager.ADJUST_LOWER
+                                                : android.media.AudioManager.ADJUST_TOGGLE_MUTE;
+                                        am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, android.media.AudioManager.FLAG_SHOW_UI);
+                                    } else {
+                                        LogArquivo.anexa("VOL: AudioManager null");
+                                    }
+                                } catch (Throwable t) {
+                                    LogArquivo.anexa("VOL err: " + t);
                                 }
                             }
                             return Boolean.TRUE;
@@ -165,9 +204,12 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
                         int bit = (kc == 19) ? 0x0001 : (kc == 20) ? 0x0002 : (kc == 21) ? 0x0004 : (kc == 22) ? 0x0008 : 0;
                         if (bit != 0) {
                             int act = ev.getAction();
-                            if (act == 0) dpadKeyBits |= bit;
-                            else if (act == 1) dpadKeyBits &= ~bit;
-                            ControleMGS3.dpadFisico(dpadKeyBits | dpadHatBits);
+                            int slot = slotDe(ev);
+                            if (act == 0) {
+                                if (ev.getRepeatCount() == 0) LogArquivo.anexa("D-pad tecla " + kc + " slot " + slot);
+                                dpadKey[slot] |= bit;
+                            } else if (act == 1) dpadKey[slot] &= ~bit;
+                            enviaDpad(slot);
                             return Boolean.TRUE;
                         }
                     } else if ("dispatchGenericMotionEvent".equals(n) && args != null && args.length == 1 && args[0] instanceof android.view.MotionEvent) {
@@ -178,15 +220,20 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
                             int hb = 0;
                             if (hx < -0.5f) hb |= 0x0004; else if (hx > 0.5f) hb |= 0x0008;
                             if (hy < -0.5f) hb |= 0x0001; else if (hy > 0.5f) hb |= 0x0002;
-                            if (hb != dpadHatBits) {
-                                dpadHatBits = hb;
-                                ControleMGS3.dpadFisico(dpadKeyBits | dpadHatBits);
+                            int slot = slotDe(ev);
+                            if (hb != dpadHat[slot]) {
+                                dpadHat[slot] = hb;
+                                if (hb != 0) LogArquivo.anexa("D-pad hat " + hb + " slot " + slot);
+                                enviaDpad(slot);
                             }
                         }
                     }
                     if ("onWindowFocusChanged".equals(n) && args != null && Boolean.FALSE.equals(args[0])) {
-                        dpadKeyBits = dpadHatBits = 0;
-                        ControleMGS3.dpadFisico(0);
+                        for (int i = 0; i < 4; i++) {
+                            boolean tinha = (dpadKey[i] | dpadHat[i]) != 0;
+                            dpadKey[i] = dpadHat[i] = 0;
+                            if (tinha || i == 0) enviaDpad(i);
+                        }
                     }
                     try { return m.invoke(orig, args); }
                     catch (java.lang.reflect.InvocationTargetException ite) { throw ite.getCause(); }
@@ -196,14 +243,82 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
         w.setCallback(proxy);
     }
 
+    private static void desligaExitOnPause(Activity a) {
+        try {
+            java.lang.reflect.Method m = a.getClass().getMethod("setExitOnPause", boolean.class);
+            m.invoke(null, Boolean.FALSE);
+        } catch (Throwable t) {
+            LogArquivo.anexa("setExitOnPause err: " + t);
+        }
+    }
+
+    private static Activity jogoAtivo;
+    private static boolean somPausado;
+    private static void somJogo(Activity a, String met) {
+        boolean pausar = "nativeOnSndPause".equals(met);
+        try {
+            MedidorFps.setDormir(pausar && AjustesMGS3.sleepBg(a));
+        } catch (Throwable t) {
+            LogArquivo.anexa("BG setDormir err: " + t);
+        }
+        try {
+            MedidorFps.slesMute(pausar);
+        } catch (Throwable t) {
+            LogArquivo.anexa("SND slesMute err: " + t);
+        }
+        try {
+            java.lang.reflect.Method m = a.getClass().getMethod(met);
+            m.invoke(null);
+        } catch (Throwable t) {
+            LogArquivo.anexa("SND " + met + " err: " + t);
+        }
+    }
+    private static Activity surfAct;
+    private static boolean surfRecriar;
+    private static void instalaSurfaceCallback(final Activity a) {
+        if (surfAct == a) return;
+        View v = acharSurface(a.getWindow().getDecorView());
+        if (!(v instanceof SurfaceView)) return;
+        surfAct = a;
+        surfRecriar = false;
+        ((SurfaceView) v).getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder holder) {
+                if (!surfRecriar) return;
+                surfRecriar = false;
+                try {
+                    java.lang.reflect.Method m = a.getClass().getMethod("nativeGfxSetSurface", Surface.class);
+                    m.invoke(null, holder.getSurface());
+                    LogArquivo.anexa("SURF: recreated -> nativeGfxSetSurface ok");
+                } catch (Throwable t) {
+                    LogArquivo.anexa("SURF: recreated err: " + t);
+                }
+            }
+            @Override public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) { }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                surfRecriar = true;
+                LogArquivo.anexa("SURF: destroyed");
+            }
+        });
+        LogArquivo.anexa("SURF: callback installed");
+    }
+
     private static void registra(Application app) {
         if (registrado) return;
         registrado = true;
         LogArquivo.inicia(app);
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityCreated(Activity a, Bundle b) { telaCheia(a); }
-            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityCreated(Activity a, Bundle b) {
+                telaCheia(a);
+                String n = a.getClass().getName();
+                if (JOGO.equals(n) || SPLASH.equals(n)) {
+                    a.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+                }
+                if (JOGO.equals(n)) { jogoAtivo = a; desligaExitOnPause(a); }
+            }
+            @Override public void onActivityStarted(Activity a) { if (JOGO.equals(a.getClass().getName())) desligaExitOnPause(a); }
             @Override public void onActivityResumed(final Activity a) {
+                final String nome = a.getClass().getName();
+                if (JOGO.equals(nome)) { desligaExitOnPause(a); if (somPausado) { somPausado = false; somJogo(a, "nativeOnSndResume"); } }
                 final View d = a.getWindow().getDecorView();
                 imersivo(d);
                 d.setOnSystemUiVisibilityChangeListener(new View.OnSystemUiVisibilityChangeListener() {
@@ -211,21 +326,22 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
                         if ((v & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) imersivo(d);
                     }
                 });
-                final String nome = a.getClass().getName();
                 /* o onResume da propria tela ainda vai montar o conteudo: depois dele */
                 d.post(new Runnable() { @Override public void run() {
                     if (SPLASH.equals(nome)) centralizaVideo(a);
-                    if (JOGO.equals(nome)) { poeControles(a); instalaDpad(a); taxaDaTela(a); MedidorFps.poe(a); }
+                    if (JOGO.equals(nome)) { desligaExitOnPause(a); a.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); poeControles(a); instalaDpad(a); instalaSurfaceCallback(a); taxaDaTela(a); MedidorFps.poe(a); }
                     imersivo(d);
                 } });
             }
             @Override public void onActivityPaused(Activity a) {
-                if (JOGO.equals(a.getClass().getName())) ControleMGS3.solta();
+                if (JOGO.equals(a.getClass().getName())) { ControleMGS3.solta(); if (!somPausado) { somPausado = true; somJogo(a, "nativeOnSndPause"); } }
             }
-            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { if (JOGO.equals(a.getClass().getName())) desligaExitOnPause(a); }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
             @Override public void onActivityDestroyed(Activity a) {
                 if (sobreposto != null && sobreposto.getContext() == a) sobreposto = null;
+                if (jogoAtivo == a) { jogoAtivo = null; somPausado = false; try { MedidorFps.setDormir(false); } catch (Throwable ignore) { } }
+                if (surfAct == a) { surfAct = null; surfRecriar = false; }
             }
         });
     }
@@ -264,6 +380,14 @@ public class ArranqueTelaCheiaMGS3HD extends Activity {
     protected void onCreate(Bundle b) {
         registra(getApplication());
         super.onCreate(b);
+        if (jogoAtivo != null && !jogoAtivo.isFinishing() && !jogoAtivo.isDestroyed()) {
+            LogArquivo.anexa("LAUNCHER: jogoAtivo alive -> resuming MainActivity");
+            Intent it = new Intent(this, jogoAtivo.getClass());
+            it.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(it);
+            finish();
+            return;
+        }
                 aplicaOrientacao(this);
 telaCheia(this);
         dens = getResources().getDisplayMetrics().density;
@@ -1147,7 +1271,7 @@ telaCheia(this);
     private void abreAjustes() {
         noMenu = false;
         final ArranqueTelaCheiaMGS3HD self = this;
-        LinearLayout tela = novaTelaBranca("SETTINGS", "VIDEO \u2022 CONTROLS \u2022 LSFG");
+        LinearLayout tela = novaTelaBranca("SETTINGS", "VIDEO \u2022 CONTROLS \u2022 CHEATS \u2022 LSFG");
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
@@ -1160,6 +1284,10 @@ telaCheia(this);
         final String[] estLbls = { "Classic", "Xbox 360" };
         addDropLinha(secLauncher, "Launcher Style", estLbls, AjustesMGS3.estiloLauncher(self), new IntPick() {
             @Override public void pick(int i) { AjustesMGS3.setEstiloLauncher(self, i); }
+        });
+        final String[] bgLbls = { "Sleep", "Live" };
+        addDropLinha(secLauncher, "Background Mode", bgLbls, AjustesMGS3.sleepBg(self) ? 0 : 1, new IntPick() {
+            @Override public void pick(int i) { AjustesMGS3.setSleepBg(self, i == 0); }
         });
 
         LinearLayout secVid = criaSecaoAnim(r, "VIDEO");
@@ -1215,6 +1343,16 @@ telaCheia(this);
         addToggleLinha(secVid, "MSAA (anti-aliasing)", AjustesMGS3.msaa(self), new BoolPick() {
             @Override public void pick(boolean on) { AjustesMGS3.setMsaa(self, on); AjustesMGS3.gravaNativo(self); }
         });
+        final int[] fovVals = { 70, 80, 90, 100, 110, 120, 130, 140, 150 };
+        final String[] fovLbls = new String[fovVals.length];
+        int fovIdx = 0;
+        for (int i = 0; i < fovVals.length; i++) {
+            fovLbls[i] = fovVals[i] + "%";
+            if (Math.abs(fovVals[i] - AjustesMGS3.fov(self)) < Math.abs(fovVals[fovIdx] - AjustesMGS3.fov(self))) fovIdx = i;
+        }
+        addDropLinha(secVid, "Field of View", fovLbls, fovIdx, new IntPick() {
+            @Override public void pick(int i) { AjustesMGS3.setFov(self, fovVals[i]); }
+        });
         addToggleLinha(secVid, "FPS Counter", AjustesMGS3.medidorFps(self), new BoolPick() {
             @Override public void pick(boolean on) { AjustesMGS3.de(self).edit().putBoolean("medidor_fps", on).apply(); }
         });
@@ -1246,6 +1384,16 @@ telaCheia(this);
         lpe.topMargin = dp(6);
         bEd.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreEditor(); } });
         secCtl.addView(bEd, lpe);
+
+        LinearLayout secCheat = criaSecaoAnim(r, "CHEATS");
+        final String[] chKeys = { "cheat_health", "cheat_stamina", "cheat_ammo", "cheat_battery" };
+        final String[] chLbls = { "Infinite Health", "Infinite Stamina", "Infinite Ammo", "Infinite Battery" };
+        for (int i = 0; i < chKeys.length; i++) {
+            final String chave = chKeys[i];
+            addToggleLinha(secCheat, chLbls[i], AjustesMGS3.cheat(self, chave), new BoolPick() {
+                @Override public void pick(boolean on) { AjustesMGS3.setCheat(self, chave, on); }
+            });
+        }
 
         LinearLayout secLsfg = criaSecaoAnim(r, "LSFG");
         final String[] lsfgLbls = { "Off", "2x" };

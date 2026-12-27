@@ -105,6 +105,28 @@ public final class AjustesMGS3 {
     public static void setCrouchWalk(Context c, boolean v) { de(c).edit().putBoolean("crouch_walk", v).apply(); gravaNativo(c); }
 
 
+    /** campo de visao em %: 100 = original (70..150). Sem escolha salva, adota o do arquivo. */
+    public static int fov(Context c) {
+        SharedPreferences sp = de(c);
+        int v = 100;
+        if (sp.contains("fov")) v = sp.getInt("fov", 100);
+        else {
+            File d = c.getExternalFilesDir(null);
+            if (d != null) v = inteiroDoArquivo(new File(d, "mgs3_ajustes.txt"), "fov", 100);
+        }
+        return Math.max(70, Math.min(150, v));
+    }
+    public static void setFov(Context c, int v) { de(c).edit().putInt("fov", Math.max(70, Math.min(150, v))).apply(); gravaNativo(c); }
+
+    /** cheats: chave = cheat_health, cheat_stamina, cheat_ammo ou cheat_battery. Sem escolha salva, adota o arquivo. */
+    public static boolean cheat(Context c, String chave) {
+        SharedPreferences sp = de(c);
+        if (sp.contains(chave)) return sp.getBoolean(chave, false);
+        File d = c.getExternalFilesDir(null);
+        return d != null && inteiroDoArquivo(new File(d, "mgs3_ajustes.txt"), chave, 0) == 1;
+    }
+    public static void setCheat(Context c, String chave, boolean v) { de(c).edit().putBoolean(chave, v).apply(); gravaNativo(c); }
+
     public static boolean bilinear(Context c) { return de(c).getBoolean("bilinear", true); }
     /** antisserrilhado multiamostra do jogo (desligar alivia GPUs fracas) */
     public static boolean msaa(Context c) { return de(c).getBoolean("msaa", true); }
@@ -188,6 +210,10 @@ public final class AjustesMGS3 {
         return extra.toString();
     }
 
+    /** Modo em segundo plano: true = Sleep (congela o render), false = Live (segue rodando mudo). */
+    public static boolean sleepBg(Context c) { return de(c).getBoolean("sleep_bg", true); }
+    public static void setSleepBg(Context c, boolean on) { de(c).edit().putBoolean("sleep_bg", on).apply(); }
+
     public static void gravaNativo(Context c) {
         try {
             File d = c.getExternalFilesDir(null);
@@ -204,6 +230,9 @@ public final class AjustesMGS3 {
             txt += "aniso=" + (aniso(c) ? 16 : 1) + "\n";
             txt += "msaa=" + msaaParaArquivo(c, new File(d, "mgs3_ajustes.txt")) + "\n";
             txt += "crt=" + (crt(c) ? 1 : 0) + "\n";
+            txt += "fov=" + fov(c) + "\n";
+            for (String k : new String[] { "cheat_health", "cheat_stamina", "cheat_ammo", "cheat_battery" })
+                txt += k + "=" + (cheat(c, k) ? 1 : 0) + "\n";
             int dxt = dxtTranscode(c);
             txt += "dxt_etc2=" + (dxt >= 1 ? 1 : 0) + "\ndxt_astc=" + (dxt == 2 ? 1 : 0) + "\n";
             txt += chavesExtras(new File(d, "mgs3_ajustes.txt"), txt);

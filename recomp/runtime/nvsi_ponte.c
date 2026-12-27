@@ -20,6 +20,8 @@ NVSI_ZERO(nvsiSetGlobalData)
 
 #define NVSI_SEG_TAM 4096
 static uint32_t nvsi_seg;
+#define NVSI_MATRIZ 0xC00   /* 64 bytes de rascunho, depois dos 0x214 que o jogo usa */
+extern void F_021d1900(CPU *c);
 
 void I_nvsiGetSharedSegment(CPU *c) { RT_PRIMEIRA("nvsiGetSharedSegment");
     Args a = args_de(c);
@@ -65,25 +67,21 @@ void I_nvsiRunSnippet(CPU *c) {
     float ux = 0.0f, uy = 1.0f, uz = 0.0f;
     float fx = 0.0f, fy = 0.0f, fz = 1.0f;
 
+    /* Base da camera pela funcao do proprio jogo (lib 0x1d1900, o "look at" usado no outro ramo
+     * da camera): entrada olho/alvo, saida matriz com direita, cima e frente. Roda numa copia dos
+     * registradores e escreve num trecho livre do segmento. O caso de olhar reto para cima/baixo
+     * usa a mesma "ultima direita" global do jogo. */
     if (isfinite(ex) && isfinite(ey) && isfinite(ez) &&
         isfinite(tx) && isfinite(ty) && isfinite(tz)) {
-        float dx = tx - ex, dy = ty - ey, dz = tz - ez;
-        float d2 = dx*dx + dy*dy + dz*dz;
-        if (d2 > 1e-12f && isfinite(d2)) {
-            float inv_d = 1.0f / sqrtf(d2);
-            fx = dx * inv_d; fy = dy * inv_d; fz = dz * inv_d;
-            static float ult_rx = 1.0f, ult_rz = 0.0f;
-            rx = ult_rx; rz = ult_rz;
-            float r2 = dz*dz + dx*dx;
-            if (r2 > 1e-12f && isfinite(r2)) {
-                float inv_r = 1.0f / sqrtf(r2);
-                rx = -dz * inv_r; ry = 0.0f; rz = dx * inv_r;
-                ult_rx = rx; ult_rz = rz;
-            }
-            ux = rz * fy - ry * fz;
-            uy = rx * fz - rz * fx;
-            uz = ry * fx - rx * fy;
-        }
+        CPU t = *c;
+        t.r[0] = nvsi_seg + NVSI_MATRIZ;
+        t.r[1] = nvsi_seg;          /* olho, +0x00 */
+        t.r[2] = nvsi_seg + 0x10;   /* alvo, +0x10 */
+        F_021d1900(&t);
+        const float *m = (const float *)G2H(nvsi_seg + NVSI_MATRIZ);
+        rx = m[0]; ry = m[1]; rz = m[2];
+        ux = m[4]; uy = m[5]; uz = m[6];
+        fx = m[8]; fy = m[9]; fz = m[10];
     }
 
     /* roll: a mesma rotacao que o jogo aplica a sua propria base (0x150368-0x15040c) */

@@ -879,11 +879,14 @@ void I___cxa_atexit(CPU *c) { RT_PRIMEIRA("__cxa_atexit");
 }
 void I___cxa_finalize(CPU *c) { RT_PRIMEIRA("__cxa_finalize"); (void)c; }
 void I_exit(CPU *c) { RT_PRIMEIRA("exit");
-    rt_log("o jogo chamou exit(%d)", (int)c->r[0]);
+    rt_log("o jogo chamou exit(%d) (lr=%08x)", (int)c->r[0], c->r[14]);
     for (int k = n_atexit - 1; k >= 0; k--) jogo_chama(atexits[k].fn, 1, atexits[k].arg);
     exit((int)c->r[0]);
 }
-void I__exit(CPU *c) { RT_PRIMEIRA("_exit"); rt_log("o jogo chamou _exit(%d)", (int)c->r[0]); _exit((int)c->r[0]); }
+void I__exit(CPU *c) { RT_PRIMEIRA("_exit");
+    rt_log("o jogo chamou _exit(%d) (lr=%08x)", (int)c->r[0], c->r[14]);
+    _exit((int)c->r[0]);
+}
 void I_abort(CPU *c) { RT_PRIMEIRA("abort"); rt_fatal("o jogo chamou abort() (lr=%08x)", c->r[14]); }
 void I_signal(CPU *c) { RT_PRIMEIRA("signal"); ret32(c, 0); }
 void I_sysconf(CPU *c) { RT_PRIMEIRA("sysconf");

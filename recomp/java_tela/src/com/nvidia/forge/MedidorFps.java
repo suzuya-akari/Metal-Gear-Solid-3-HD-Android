@@ -18,6 +18,8 @@ final class MedidorFps {
     static native long[] contadores();
     /** 0=Free, 1=Armed, 2=FPS, 3=Codec/Menu, 4=Cutscene */
     static native int estadoJogo();
+    static native void slesMute(boolean mute);
+    static native void setDormir(boolean dormir);
 
     private MedidorFps() { }
 

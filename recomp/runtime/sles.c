@@ -97,7 +97,9 @@ static void o_GetInterface(CPU *c) {
     memcpy(g_mem + c->r[2], &cel, 4);
     ret32(c, r);
 }
-static void o_Destroy(CPU *c) { SLObjectItf o = OBJ(c->r[0]); (*o)->Destroy(o); esquece(c->r[0]); }
+static SLObjectItf g_players[16];
+static int g_n_players;
+static void o_Destroy(CPU *c) { SLObjectItf o = OBJ(c->r[0]); for (int i = 0; i < g_n_players; i++) if (g_players[i] == o) g_players[i] = NULL; (*o)->Destroy(o); esquece(c->r[0]); }
 static void o_AbortAsync(CPU *c) { SLObjectItf o = OBJ(c->r[0]); (*o)->AbortAsyncOperation(o); }
 
 /* SLEngineItf: le as estruturas de fonte/destino do jogo */
@@ -141,6 +143,16 @@ static void e_CreateOutputMix(CPU *c) {
     memcpy(g_mem + pmix, &cel, 4);
     ret32(c, r);
 }
+void sles_mute(int mute) {
+    for (int i = 0; i < g_n_players; i++) {
+        SLObjectItf o = g_players[i];
+        if (!o) continue;
+        SLVolumeItf v = NULL;
+        if ((*o)->GetInterface(o, SL_IID_VOLUME, &v) == SL_RESULT_SUCCESS && v) {
+            (*v)->SetMute(v, mute ? SL_BOOLEAN_TRUE : SL_BOOLEAN_FALSE);
+        }
+    }
+}
 static void e_CreateAudioPlayer(CPU *c) {
     Args a = args_de(c);
     SLEngineItf e = ENG(arg32(&a)); uint32_t pp = arg32(&a), src = arg32(&a), snk = arg32(&a);
@@ -151,6 +163,7 @@ static void e_CreateAudioPlayer(CPU *c) {
     SLObjectItf p = NULL;
     SLresult r = (*e)->CreateAudioPlayer(e, &p, &s, &k_, (SLuint32)k, iv, rv);
     if (r != SL_RESULT_SUCCESS) rt_log("OpenSL CreateAudioPlayer falhou: %u (%u Hz, %u canais, %u bits)", r, d.pcm.samplesPerSec / 1000, d.pcm.numChannels, d.pcm.bitsPerSample);
+    if (r == SL_RESULT_SUCCESS && p && g_n_players < 16) g_players[g_n_players++] = p;
     uint32_t cel = r == SL_RESULT_SUCCESS ? celula_de(p, vt_obj) : 0;
     memcpy(g_mem + pp, &cel, 4);
     ret32(c, r);

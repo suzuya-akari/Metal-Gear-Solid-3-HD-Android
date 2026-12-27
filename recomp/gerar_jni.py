@@ -141,6 +141,11 @@ def java_nativos():
         if nome not in por_nome:
             saida.append(f'/* {nome}: sem assinatura no dex */')
             continue
+        if nome == 'Java_com_nvidia_forge_MainActivity_forceExit':
+            sig, est = por_nome[nome]
+            decl = 'JNIEnv *e, ' + ('jclass self' if est else 'jobject self')
+            saida.append(f'JNIEXPORT void JNICALL {nome}({decl}) {{\n    (void)e; (void)self;\n    rt_log("MainActivity.forceExit() ignorado");\n}}\n')
+            continue
         sig, est = por_nome[nome]
         params = re.findall(r'\[*(?:L[^;]+;|[ZBCSIJFD])', sig[1:sig.index(')')])
         ret = sig[sig.index(')') + 1:]

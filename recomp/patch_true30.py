@@ -131,3 +131,10 @@ runpy.run_path("recomp/patch_aim_reequip.py")
 
 # MGSHDFix text fixes (same chaining).
 runpy.run_path("recomp/patch_text_fix.py")
+
+# MGSHDFix cutscene framing (same chaining).
+runpy.run_path("recomp/patch_cutscene_frame.py")
+
+runpy.run_path("recomp/patch_fov.py")
+runpy.run_path("recomp/patch_nvg.py")
+runpy.run_path("recomp/patch_ammo.py")

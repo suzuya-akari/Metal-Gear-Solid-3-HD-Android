@@ -807,6 +807,29 @@ final class TelaAjustes {
         });
         c1.addView(linha("CRT filter", "Subtle PS2-style scanlines and vignette on the final image.", swCrt));
         c1.addView(divisoria());
+        final int fovInit = AjustesMGS3.fov(a);
+        final TextView fovVal = texto(fovInit + "%", 14, VERDE, true);
+        fovVal.setMinWidth(dp(48));
+        fovVal.setGravity(Gravity.END);
+        SeekBar sbFov = new SeekBar(a);
+        sbFov.setMax(16); // 70 .. 150, passo 5
+        sbFov.setProgress(Math.round((fovInit - 70) / 5f));
+        sbFov.getProgressDrawable().setTint(VERDE);
+        sbFov.getThumb().setTint(VERDE);
+        sbFov.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
+                fovVal.setText((70 + v * 5) + "%");
+                if (fromUser) AjustesMGS3.setFov(a, 70 + v * 5);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        LinearLayout fovWrap = new LinearLayout(a);
+        fovWrap.setGravity(Gravity.CENTER_VERTICAL);
+        fovWrap.addView(sbFov, new LinearLayout.LayoutParams(estreita ? 0 : dp(220), ViewGroup.LayoutParams.WRAP_CONTENT, estreita ? 1f : 0f));
+        fovWrap.addView(fovVal);
+        c1.addView(linha("Field of view", "100% is the original, higher shows more. Cutscenes are not changed. Restart the game to apply.", fovWrap));
+        c1.addView(divisoria());
         Switch swMsaa = new Switch(a);
         swMsaa.setChecked(AjustesMGS3.msaa(a));
         swMsaa.getThumbDrawable().setTint(VERDE);
@@ -820,6 +843,26 @@ final class TelaAjustes {
                 segmentado(new String[] { Textos.t("Desligada"), "ETC2", "ASTC" }, AjustesMGS3.dxtTranscode(a),
                         new AoEscolher() { @Override public void escolheu(int i) { AjustesMGS3.setDxtTranscode(a, i); } })));
         adicionaSecao(cont, Textos.t("VÍDEO"), c1);
+
+        // --- CHEATS (lidos quando o jogo abre)
+        LinearLayout cCheat = cartao();
+        final String[][] cheats = {
+            { "cheat_health", "Infinite health", "Health refills to your current maximum. A single fatal hit can still kill you." },
+            { "cheat_stamina", "Infinite stamina", "Stamina stays full." },
+            { "cheat_ammo", "Infinite ammo", "Shots use no ammo and need no reload." },
+            { "cheat_battery", "Infinite battery", "Battery refills to your current maximum." } };
+        for (int i = 0; i < cheats.length; i++) {
+            final String chave = cheats[i][0];
+            Switch swCheat = new Switch(a);
+            swCheat.setChecked(AjustesMGS3.cheat(a, chave));
+            swCheat.getThumbDrawable().setTint(VERDE);
+            swCheat.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) { AjustesMGS3.setCheat(a, chave, v); }
+            });
+            if (i > 0) cCheat.addView(divisoria());
+            cCheat.addView(linha(cheats[i][1], cheats[i][2] + " Restart the game to apply.", swCheat));
+        }
+        adicionaSecao(cont, "CHEATS", cCheat);
 
         // --- GERACAO DE QUADROS (LSFG, como no emulador Eden)
         LinearLayout c3 = cartao();

@@ -166,6 +166,52 @@ static uint32_t etc_grupo(const uint8_t px[16][4], const uint8_t ids[8], const i
     return melhor;
 }
 
+/* modo planar do ETC2 (degrades): cor em O (0,0), H (4,0) e V (0,4), RGB 6-7-6.
+ * So troca 'out' se o erro for menor que o do ETC1. */
+static void etc_planar(const uint8_t px[16][4], uint8_t *out, uint32_t melhor_err) {
+    uint32_t q[3][3], err = 0;                     /* q[O,H,V][canal] */
+    for (int c = 0; c < 3; c++) {
+        int s = 0, sx = 0, sy = 0;                 /* minimos quadrados: plano sobre o bloco 4x4 */
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+            int v = px[y * 4 + x][c];
+            s += v; sx += (2 * x - 3) * v; sy += (2 * y - 3) * v;
+        }
+        float dx = sx / 40.0f, dy = sy / 40.0f, o = s / 16.0f - 1.5f * dx - 1.5f * dy;
+        float ponto[3] = { o, o + 4 * dx, o + 4 * dy };
+        int bits = c == 1 ? 7 : 6, max = (1 << bits) - 1, e[3];
+        for (int k = 0; k < 3; k++) {
+            int v = (int)(ponto[k] * max / 255.0f + 0.5f);
+            v = v < 0 ? 0 : v > max ? max : v;
+            q[k][c] = (uint32_t)v;
+            e[k] = (v << (8 - bits)) | (v >> (2 * bits - 8));
+        }
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+            int d = c255((x * (e[1] - e[0]) + y * (e[2] - e[0]) + 4 * e[0] + 2) >> 2) - px[y * 4 + x][c];
+            err += (uint32_t)(d * d);
+        }
+    }
+    if (err >= melhor_err) return;
+    uint32_t ro = q[0][0], go = q[0][1], bo = q[0][2], rh = q[1][0];
+    uint64_t b = (uint64_t)ro << 57 | (uint64_t)(go >> 6) << 56 | (uint64_t)(go & 63) << 49 |
+                 (uint64_t)(bo >> 5) << 48 | (uint64_t)((bo >> 3) & 3) << 43 | (uint64_t)(bo & 7) << 39 |
+                 (uint64_t)(rh >> 1) << 34 | 1ull << 33 | (uint64_t)(rh & 1) << 32 |
+                 (uint64_t)q[1][1] << 25 | (uint64_t)q[1][2] << 19 |
+                 (uint64_t)q[2][0] << 13 | (uint64_t)q[2][1] << 6 | q[2][2];
+    /* bits livres: R e G nao podem estourar no modo diferencial, B tem de estourar */
+    static const int livre[6] = { 63, 55, 47, 46, 45, 42 };
+    for (int m = 0; m < 64; m++) {
+        uint64_t t = b;
+        for (int k = 0; k < 6; k++) if ((m >> k) & 1) t |= 1ull << livre[k];
+        int ok = 1;
+        for (int c = 0; c < 3; c++) {
+            int byte = (int)(t >> (56 - 8 * c)) & 255;
+            int soma = (byte >> 3) + (((byte & 7) ^ 4) - 4);
+            if ((soma < 0 || soma > 31) != (c == 2)) ok = 0;
+        }
+        if (ok) { for (int i = 0; i < 8; i++) out[i] = (uint8_t)(t >> (56 - 8 * i)); return; }
+    }
+}
+
 /* 16 pixels RGB(A) -> bloco ETC2 RGB8 (so os modos individual/diferencial do ETC1) */
 static void etc_cor(const uint8_t px[16][4], uint8_t *out) {
     /* bloco de cor unica: caminho rapido */
@@ -207,6 +253,7 @@ static void etc_cor(const uint8_t px[16][4], uint8_t *out) {
         if (igual) break;   /* a cor e a mesma nos dois sub-blocos: um flip basta */
     }
     memcpy(out, melhor, 8);
+    etc_planar(px, out, melhor_err);
 }
 
 /* ---- DXT1 com alfa (tipo 2) -> ETC2 RGB8 + punchthrough alpha1 ------------------
